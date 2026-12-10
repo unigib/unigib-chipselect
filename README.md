@@ -15,11 +15,20 @@ No installation, build step, or server is required. The app uses locally supplie
 - Split a 16-bit address into device-selection and device-local address bits.
 - Follow a decoder's active-low chip-select outputs.
 - See how a selected device returns data on a shared 8-bit bus.
-- Observe what happens at device boundaries and unmapped addresses.
+- Observe what happens at device boundaries and how device size affects decoding.
 
 ## Address map
 
-The CPU has a 16-bit address bus, covering `0x0000` to `0xFFFF`. Each device occupies 4 KB (4,096 byte addresses):
+The CPU has a 16-bit address bus, covering `0x0000` to `0xFFFF`. Use **Memory device size** to choose equal-sized devices covering the entire address space:
+
+| Device size | Devices | Local address lines | Decoder input lines |
+| --- | --- | --- |
+| 1 KB | 64 | A9-A0 (10 bits) | A15-A10 (6 bits) |
+| 2 KB | 32 | A10-A0 (11 bits) | A15-A11 (5 bits) |
+| 4 KB | 16 | A11-A0 (12 bits) | A15-A12 (4 bits) |
+| 8 KB | 8 | A12-A0 (13 bits) | A15-A13 (3 bits) |
+
+Devices are placed in consecutive ranges starting at `0x0000`. The first five have familiar names; the remaining slots are simulated generic memory devices. At the default 4 KB setting, the first five ranges are:
 
 | Device | Address range | A15-A12 |
 | --- | --- | --- |
@@ -29,9 +38,7 @@ The CPU has a 16-bit address bus, covering `0x0000` to `0xFFFF`. Each device occ
 | Sensor module | `0x3000`-`0x3FFF` | `0011` |
 | Display | `0x4000`-`0x4FFF` | `0100` |
 
-Addresses `0x5000`-`0xFFFF` are unmapped. No displayed device is selected for these addresses, and a read reports that no device responds.
-
-The upper four bits, **A15-A12**, feed the decoder. The lower 12 bits, **A11-A0**, identify the offset within each 4 KB device. For example, `0x2345` selects the I/O interface and local offset `0x345`.
+For example, at 4 KB, `0x2345` selects the I/O interface and local offset `0x345`. Selecting a new size keeps the current address, stops automated reads, clears the previous result, and recalculates the selected device and all signals.
 
 ## Using the lab
 
@@ -49,24 +56,24 @@ The data is simulated, not actual ROM, RAM, sensor, or display contents. Each de
 
 Choose a mode in the processor card and select **Start sequence**. The first read happens immediately, followed by one read approximately every 1.2 seconds.
 
-- **Sequential addresses:** Choose a starting device. If the current address is already in its range, the sequence starts there; otherwise it starts at the device's first address. Each read increments the address. It crosses device boundaries, for example `0x0FFF` to `0x1000`, and wraps from `0x4FFF` to `0x0000`.
+- **Sequential addresses:** Choose a starting device. If the current address is already in its range, the sequence starts there; otherwise it starts at the device's first address. Each read increments the address. It crosses device boundaries, for example `0x0FFF` to `0x1000` at 4 KB, and wraps from `0xFFFF` to `0x0000`.
 - **Random addresses:** Each read independently chooses a mapped device and an offset within it. Consecutive choices can repeat.
 
-Select **Stop sequence** to pause. Focusing the address field, a device, or an address-bit control also stops playback, as do a manual read, changing the mode or starting device, and resetting the lab. Starting a sequential sequence again uses the current address if it is in the selected starting device.
+Select **Stop sequence** to pause. Focusing the address field, a device, or an address-bit control also stops playback, as do a manual read, changing the mode, starting device or device size, and resetting the lab. Starting a sequential sequence again uses the current address if it is in the selected starting device.
 
-**Reset lab** stops playback, restores address `0x1000` and Working RAM, and clears the read result. It does not change the selected playback mode or theme.
+**Reset lab** stops playback, restores address `0x1000` and its selected device, and clears the read result. It does not change the selected device size, playback mode or theme.
 
 ## Understanding the displays
 
 ### Decoder and NAND gate
 
-The decoder interprets A15-A12 and produces a separate chip-select (CS) signal for each mapped device. CS is **active low**: `0` selects a device; `1` leaves it unselected. A mapped address activates exactly one displayed output; an unmapped address leaves all displayed outputs high.
+The decoder interprets the upper address bits and produces a separate chip-select (CS) signal for each device. CS is **active low**: `0` selects a device; `1` leaves it unselected. Every address activates exactly one output.
 
-The single NAND gate illustrates the decoder output for the inspected device. Small circles mark inputs that are inverted before the NAND. Green inputs are high *after* any inversion. When all four NAND inputs are high, its output is low and the device is selected. When entering an unmapped address, the gate continues to illustrate the last inspected device and its output is high.
+The single NAND gate illustrates the decoder output for the inspected device. Its number of inputs changes with the device size. Small circles mark inputs that are inverted before the NAND. Green inputs are high *after* any inversion. When all NAND inputs are high, its output is low and the device is selected.
 
 ### Follow the wires
 
-The wiring diagram shows A15-A12 going from the CPU to the decoder, A11-A0 shared with each device, one CS line per device, and eight data lines returning to the CPU.
+The wiring diagram shows upper address bits going from the CPU to the decoder, lower address bits shared with each device, one CS line per device, and eight data lines returning to the CPU. To keep it legible, it shows five devices around the selected address; the device list and signal table include every device.
 
 - **Red, thicker line:** logic `1`.
 - **Thin line:** logic `0`.
@@ -80,13 +87,13 @@ After a read, the selected device drives the data lines; other devices remain at
 
 **Every line, in real time** lists the CPU and device values for decoder inputs, CS outputs, local address inputs, and read data. A dash (`—`) indicates no direct connection or no read value; `Z` indicates a device is not driving the data bus. Scroll the table horizontally on smaller screens.
 
-**Anatomy of an address** shows all 16 address bits. The first four select the device; the remaining 12 identify the local address. Toggle bits to see the other displays change.
+**Anatomy of an address** shows all 16 address bits. The highlighted upper bits select the device; the remaining bits identify the local address. Toggle bits to see the other displays change.
 
 ## Suggested exercises
 
-1. Enter `2345`, read data, and identify the selected device, its local offset, and the values of A15-A12.
-2. Enter `0FFF`, start a sequential read, and observe the next address select Working RAM at `1000`.
-3. Enter `5000` and read. Check the decoder's CS outputs and the data register.
+1. At 4 KB, enter `2345`, read data, and identify the selected device, its local offset, and the values of A15-A12.
+2. At 4 KB, enter `0FFF`, start a sequential read, and observe the next address select Working RAM at `1000`.
+3. Compare 1 KB and 8 KB. How many devices, local address bits, and decoder inputs does each provide?
 4. Compare the NAND inputs for Program ROM and Display. Which inputs must be inverted for each device?
 
 ## Theme and accessibility

@@ -1,15 +1,16 @@
-const devices = [
-  { name: 'Program ROM', type: 'READ-ONLY MEMORY', start: 0x0000, icon: '▦', seed: 0x42 },
-  { name: 'Working RAM', type: 'RANDOM-ACCESS MEMORY', start: 0x1000, icon: '▤', seed: 0xa5 },
-  { name: 'I/O interface', type: 'INPUT / OUTPUT', start: 0x2000, icon: '⇄', seed: 0x31 },
-  { name: 'Sensor module', type: 'PERIPHERAL', start: 0x3000, icon: '◉', seed: 0x76 },
-  { name: 'Display', type: 'OUTPUT DEVICE', start: 0x4000, icon: '▣', seed: 0x5a }
+const deviceTypes = [
+  { name: 'Program ROM', type: 'READ-ONLY MEMORY', icon: '▦', seed: 0x42 },
+  { name: 'Working RAM', type: 'RANDOM-ACCESS MEMORY', icon: '▤', seed: 0xa5 },
+  { name: 'I/O interface', type: 'INPUT / OUTPUT', icon: '⇄', seed: 0x31 },
+  { name: 'Sensor module', type: 'PERIPHERAL', icon: '◉', seed: 0x76 },
+  { name: 'Display', type: 'OUTPUT DEVICE', icon: '▣', seed: 0x5a }
 ];
 
 const addressInput = document.getElementById('address-input');
 const addressHelp = document.getElementById('address-help');
 const deviceList = document.getElementById('device-list');
 const gateInputs = document.getElementById('gate-inputs');
+const gateSvg = document.getElementById('gate-svg');
 const gateOutput = document.getElementById('gate-output');
 const gateStatus = document.getElementById('gate-status');
 const unmappedNote = document.getElementById('unmapped-note');
@@ -20,6 +21,12 @@ const readButton = document.getElementById('read-button');
 const themeSwitch = document.getElementById('theme-switch');
 const signalsTable = document.getElementById('signals-table');
 const wiringContent = document.getElementById('wiring-content');
+const deviceSizeInput = document.getElementById('device-size');
+const wiringDescription = document.getElementById('wiring-description');
+const bitsDescription = document.getElementById('bits-description');
+const bitsHeader = document.getElementById('bits-header');
+const selectBitLabel = document.getElementById('select-bit-label');
+const localBitLabel = document.getElementById('local-bit-label');
 const sequenceMode = document.getElementById('sequence-mode');
 const sequenceDeviceRow = document.getElementById('sequence-device-row');
 const sequenceDevice = document.getElementById('sequence-device');
@@ -56,9 +63,22 @@ let readDevice = -1;
 let sequenceTimer = null;
 let sequenceIndex = 1;
 let sequenceOffset = 0;
+let deviceSize = 4096;
+let localBits = 12;
+let devices = [];
+let lastVisibleDevice = -1;
 
-sequenceDevice.innerHTML = devices.map((device, index) => `<option value="${index}">${device.name}</option>`).join('');
-sequenceDevice.value = String(inspectedDevice);
+function configureDevices() {
+  localBits = Math.log2(deviceSize);
+  devices = Array.from({ length: 0x10000 / deviceSize }, (_, index) => ({
+    ...(deviceTypes[index] || { name: `Device ${index + 1}`, type: 'MEMORY DEVICE', icon: '▦', seed: (index * 37) & 0xff }),
+    start: index * deviceSize
+  }));
+  sequenceDevice.innerHTML = devices.map((device, index) => `<option value="${index}">${device.name}</option>`).join('');
+  inspectedDevice = Math.floor(address / deviceSize);
+  sequenceDevice.value = String(inspectedDevice);
+  lastVisibleDevice = -1;
+}
 
 function hex(value, width) {
   return value.toString(16).toUpperCase().padStart(width, '0');
@@ -73,7 +93,7 @@ function clearRead() {
 }
 
 function renderSignals() {
-  const activeIndex = devices.findIndex(device => address >= device.start && address <= device.start + 0xfff);
+  const activeIndex = Math.floor(address / deviceSize);
   renderWiring(activeIndex);
   const deviceIndices = devices.map((_, index) => index).reverse();
   const valueCell = (value, highlighted = value === 1) => `<td class="signal-value${highlighted ? ' high' : ''}${value === 'Z' || value === '—' ? ' floating' : ''}"><span>${value}</span></td>`;
@@ -81,7 +101,7 @@ function renderSignals() {
   const addressRows = (start, end) => Array.from({ length: start - end + 1 }, (_, index) => {
     const bit = start - index;
     const value = (address >> bit) & 1;
-    return `<tr class="signal-row" data-address-line="${bit}"><th scope="row">A${bit}</th>${valueCell(value)}${deviceIndices.map(() => valueCell(bit >= 12 ? '—' : value)).join('')}</tr>`;
+    return `<tr class="signal-row" data-address-line="${bit}"><th scope="row">A${bit}</th>${valueCell(value)}${deviceIndices.map(() => valueCell(bit >= localBits ? '—' : value)).join('')}</tr>`;
   }).join('');
   const chipSelectRow = `<tr class="signal-row chip-select-row"><th scope="row">CS</th>${valueCell('—')}${deviceIndices.map(index => valueCell(index === activeIndex ? 0 : 1, index === activeIndex)).join('')}</tr>`;
   const dataRows = Array.from({ length: 8 }, (_, index) => {
@@ -89,20 +109,23 @@ function renderSignals() {
     const value = readByte === null ? '—' : (readByte >> bit) & 1;
     return `<tr class="signal-row" data-data-line="${bit}"><th scope="row">D${bit}</th>${valueCell(value)}${deviceIndices.map(deviceIndex => valueCell(deviceIndex === readDevice ? value : 'Z')).join('')}</tr>`;
   }).join('');
+  signalsTable.style.minWidth = `${Math.max(690, (devices.length + 2) * 112)}px`;
   signalsTable.innerHTML = `<thead><tr><th scope="col">LINE</th><th scope="col">CPU</th>${deviceIndices.map(index => `<th scope="col">${devices[index].name}</th>`).join('')}</tr></thead><tbody>
-    ${section('DECODER INPUTS · A15–A12 · CPU → DECODER')}
-    ${addressRows(15, 12)}
+    ${section(`DECODER INPUTS · A15–A${localBits} · CPU → DECODER`)}
+    ${addressRows(15, localBits)}
     ${section('CHIP SELECT OUTPUTS · ACTIVE LOW')}
     ${chipSelectRow}
-    ${section('DEVICE ADDRESS INPUTS · A11–A0 →')}
-    ${addressRows(11, 0)}
+    ${section(`DEVICE ADDRESS INPUTS · A${localBits - 1}–A0 →`)}
+    ${addressRows(localBits - 1, 0)}
     ${section('READ DATA · D7–D0 ←')}
     ${dataRows}
   </tbody>`;
 }
 
 function renderWiring(activeIndex) {
-  const indices = devices.map((_, index) => index).reverse();
+  const windowStart = Math.max(0, Math.min(activeIndex - 2, devices.length - 5));
+  const indices = Array.from({ length: Math.min(5, devices.length) }, (_, index) => windowStart + index).reverse();
+  wiringDescription.textContent = `A15–A${localBits} enter the decoder; A${localBits - 1}–A0 address each device. The diagram shows five of ${devices.length} devices around the selected address; all devices are listed above and in the table.`;
   const wireClass = value => value === null ? 'wire-z' : value ? 'wire-high' : 'wire-low';
   const wire = (path, value, attributes = '') => `<path class="wire ${wireClass(value)}" d="${path}" ${attributes}></path>`;
   const dot = (x, y, value) => `<circle class="wire-dot ${wireClass(value)}" cx="${x}" cy="${y}" r="2"></circle>`;
@@ -111,10 +134,10 @@ function renderWiring(activeIndex) {
     const value = (address >> bit) & 1;
     const cpuY = 338 + index * 9;
     const label = `<text class="wire-bit-label" x="166" y="${cpuY + 3}">A${bit}=${value}</text>`;
-    if (bit >= 12) {
+    if (bit >= localBits) {
       return wire(`M160 ${cpuY}H400`, value, `data-wire-decoder-input="${bit}"`) + label;
     }
-    const localIndex = 11 - bit;
+    const localIndex = localBits - 1 - bit;
     const x = 250 + localIndex * 6;
     const branches = indices.map((_, row) => {
       const y = 83 + row * 145 + localIndex * 7;
@@ -154,12 +177,12 @@ function renderWiring(activeIndex) {
     return `<g class="wired-device${selected ? ' selected' : ''}">
       <rect x="800" y="${y}" width="190" height="125" rx="4"></rect>
       <text class="wired-device-name" x="895" y="${y + 25}" text-anchor="middle">${device.name}</text>
-      <text class="wired-device-range" x="895" y="${y + 43}" text-anchor="middle">0x${hex(device.start, 4)} – 0x${hex(device.start + 0xfff, 4)}</text>
-      <text class="wired-device-detail" x="895" y="${y + 69}" text-anchor="middle">A11–A0 → location</text>
+      <text class="wired-device-range" x="895" y="${y + 43}" text-anchor="middle">0x${hex(device.start, 4)} – 0x${hex(device.start + deviceSize - 1, 4)}</text>
+      <text class="wired-device-detail" x="895" y="${y + 69}" text-anchor="middle">A${localBits - 1}–A0 → location</text>
       <text class="wired-device-state" x="895" y="${y + 101}" text-anchor="middle">${selected ? 'CS = 0 · SELECTED' : 'CS = 1 · NOT SELECTED'}</text>
     </g>`;
   }).join('');
-  wiringContent.innerHTML = `<text class="wire-heading" x="250" y="25">12 ADDRESS LINES →</text>
+  wiringContent.innerHTML = `<text class="wire-heading" x="250" y="25">${localBits} ADDRESS LINES →</text>
     <text class="wire-heading" x="1050" y="25">8 DATA LINES ←</text>
     ${addressLines}${chipSelectLines}${dataLines}
     <g class="wired-cpu"><rect x="20" y="330" width="140" height="160" rx="5"></rect>
@@ -171,7 +194,7 @@ function renderWiring(activeIndex) {
     </g>
     <g class="wired-decoder"><rect x="400" y="310" width="160" height="180" rx="5"></rect>
       <text class="wired-decoder-title" x="480" y="327" text-anchor="middle">ADDRESS DECODER</text>
-      ${Array.from({ length: 4 }, (_, index) => `<text class="wired-decoder-pin" x="410" y="${341 + index * 9}">A${15 - index}</text>`).join('')}
+      ${Array.from({ length: 16 - localBits }, (_, index) => `<text class="wired-decoder-pin" x="410" y="${341 + index * 9}">A${15 - index}</text>`).join('')}
       ${indices.map((index, row) => `<text class="wired-decoder-pin" x="550" y="${378 + row * 18}" text-anchor="end">CS${index} = ${index === activeIndex ? 0 : 1}</text>`).join('')}
       <text class="wired-decoder-detail" x="480" y="475" text-anchor="middle">ACTIVE-LOW OUTPUTS</text>
     </g>${deviceBoxes}
@@ -179,16 +202,21 @@ function renderWiring(activeIndex) {
 }
 
 function render() {
-  const activeIndex = devices.findIndex(device => address >= device.start && address <= device.start + 0xfff);
+  const activeIndex = Math.floor(address / deviceSize);
   const inspected = devices[inspectedDevice];
   const isSelected = activeIndex === inspectedDevice;
-  const selectBits = address >> 12;
-  const expectedBits = inspected.start >> 12;
+  const selectBits = address >> localBits;
+  const expectedBits = inspected.start >> localBits;
+  const decoderBits = 16 - localBits;
 
   addressInput.value = hex(address, 4);
   addressInput.removeAttribute('aria-invalid');
   addressHelp.textContent = 'Enter a 4-digit hex address';
   addressBadge.textContent = `0x${hex(address, 4)}`;
+  bitsDescription.textContent = `A ${deviceSize / 1024} KB device needs ${localBits} bits for its internal locations. The remaining ${decoderBits} bits select one of ${devices.length} devices.`;
+  bitsHeader.style.gridTemplateColumns = `${decoderBits}fr ${localBits}fr`;
+  selectBitLabel.textContent = `A15–A${localBits}`;
+  localBitLabel.textContent = `A${localBits - 1}–A0`;
   readButton.disabled = false;
   sequenceToggle.disabled = false;
 
@@ -197,35 +225,51 @@ function render() {
     const inspectedClass = index === inspectedDevice ? ' inspected' : '';
     return `<button type="button" class="device-card${active ? ' selected' : ''}${inspectedClass}" data-device="${index}" aria-pressed="${index === inspectedDevice}">
       <span class="device-icon">${device.icon}</span>
-      <span class="device-info"><span class="device-type">${device.type}</span><strong>${device.name}</strong><span class="device-range">0x${hex(device.start, 4)} – 0x${hex(device.start + 0xfff, 4)} <b>·</b> 4 KB</span></span>
+      <span class="device-info"><span class="device-type">${device.type}</span><strong>${device.name}</strong><span class="device-range">0x${hex(device.start, 4)} – 0x${hex(device.start + deviceSize - 1, 4)} <b>·</b> ${deviceSize / 1024} KB</span></span>
       <span class="device-state">${active ? '<i></i> SELECTED' : 'CS HIGH'}</span>
     </button>`;
   }).reverse().join('');
+  if (activeIndex !== lastVisibleDevice) {
+    const selected = deviceList.querySelector('.device-card.selected');
+    const listRect = deviceList.getBoundingClientRect();
+    const selectedRect = selected.getBoundingClientRect();
+    if (selectedRect.top < listRect.top || selectedRect.bottom > listRect.bottom) {
+      deviceList.scrollTop += selectedRect.top - listRect.top;
+    }
+    lastVisibleDevice = activeIndex;
+  }
 
-  gateInputs.innerHTML = [3, 2, 1, 0].map(bit => {
+  const inputBits = Array.from({ length: decoderBits }, (_, index) => decoderBits - index - 1);
+  gateInputs.innerHTML = inputBits.map(bit => {
     const actual = (selectBits >> bit) & 1;
     const expected = (expectedBits >> bit) & 1;
     const matchedInput = expected ? actual : 1 - actual;
-    const description = `A${bit + 12}${expected ? '' : ', inverted'}: NAND input ${matchedInput ? 'high' : 'low'}`;
-    return `<div aria-label="${description}"><span>A${bit + 12}</span><span class="gate-input-indicator${expected ? '' : ' not-bubble'}${matchedInput ? ' on' : ''}" aria-hidden="true"></span></div>`;
+    const description = `A${bit + localBits}${expected ? '' : ', inverted'}: NAND input ${matchedInput ? 'high' : 'low'}`;
+    return `<div aria-label="${description}"><span>A${bit + localBits}</span><span class="gate-input-indicator${expected ? '' : ' not-bubble'}${matchedInput ? ' on' : ''}" aria-hidden="true"></span></div>`;
   }).join('');
-  document.querySelectorAll('.gate-input-wire').forEach(wire => {
-    const bit = Number(wire.dataset.gateBit) - 12;
-    const actual = (selectBits >> bit) & 1;
-    const expected = (expectedBits >> bit) & 1;
-    wire.classList.toggle('on', actual === expected);
-  });
+  const gateHeight = decoderBits * 25;
+  const middle = gateHeight / 2;
+  gateSvg.setAttribute('viewBox', `0 0 110 ${gateHeight}`);
+  gateSvg.style.height = `${gateHeight}px`;
+  gateSvg.setAttribute('aria-label', `${decoderBits}-input NAND gate`);
+  gateSvg.innerHTML = inputBits.map((bit, index) => {
+    const matched = ((selectBits >> bit) & 1) === ((expectedBits >> bit) & 1);
+    return `<path class="gate-wire gate-input-wire${matched ? ' on' : ''}" data-gate-bit="${bit + localBits}" d="M0 ${index * 25 + 12.5}H24"></path>`;
+  }).join('') + `<path class="gate-shape" d="M24 4 H52 C78 4 91 ${middle - 25} 91 ${middle} S78 ${gateHeight - 4} 52 ${gateHeight - 4} H24 Z"></path>
+    <circle class="gate-shape" cx="96" cy="${middle}" r="5"></circle>
+    <path class="gate-wire output-wire" d="M101 ${middle}H110"></path>
+    <text x="54" y="${middle + 4}" text-anchor="middle">NAND</text>`;
   gateOutput.textContent = isSelected ? '0' : '1';
   gateOutput.classList.toggle('on', isSelected);
   gateStatus.innerHTML = isSelected
     ? `<span class="status-dot"></span> All inputs are 1 <b>→</b> ${inspected.name} enabled`
     : `<span class="status-dot inactive"></span> Inputs do not all match <b>→</b> ${inspected.name} disabled`;
-  unmappedNote.textContent = activeIndex === -1 ? 'No device is mapped to this address.' : '';
+  unmappedNote.textContent = `${devices.length} devices cover the full address space. Scroll to see all devices.`;
 
   bitRow.innerHTML = Array.from({ length: 16 }, (_, index) => {
     const bit = 15 - index;
     const value = (address >> bit) & 1;
-    return `<button type="button" class="bit ${bit >= 12 ? 'select-bit' : ''} ${value ? 'bit-on' : ''}" data-bit="${bit}" aria-label="A${bit}, currently ${value}. Toggle bit."><span>${value}</span><small>A${bit}</small></button>`;
+    return `<button type="button" class="bit ${bit >= localBits ? 'select-bit' : ''} ${value ? 'bit-on' : ''}" data-bit="${bit}" aria-label="A${bit}, currently ${value}. Toggle bit."><span>${value}</span><small>A${bit}</small></button>`;
   }).join('');
   renderSignals();
 }
@@ -245,7 +289,7 @@ addressInput.addEventListener('input', () => {
     return;
   }
   address = parseInt(value, 16);
-  const activeIndex = devices.findIndex(device => address >= device.start && address <= device.start + 0xfff);
+  const activeIndex = Math.floor(address / deviceSize);
   if (activeIndex !== -1) {
     inspectedDevice = activeIndex;
     sequenceDevice.value = String(activeIndex);
@@ -275,7 +319,7 @@ bitRow.addEventListener('click', event => {
   const button = event.target.closest('[data-bit]');
   if (!button) return;
   address ^= 1 << Number(button.dataset.bit);
-  const activeIndex = devices.findIndex(device => address >= device.start && address <= device.start + 0xfff);
+  const activeIndex = Math.floor(address / deviceSize);
   if (activeIndex !== -1) {
     inspectedDevice = activeIndex;
     sequenceDevice.value = String(activeIndex);
@@ -286,7 +330,7 @@ bitRow.addEventListener('click', event => {
 });
 
 function readAddress() {
-  const device = devices.find(item => address >= item.start && address <= item.start + 0xfff);
+  const device = devices[Math.floor(address / deviceSize)];
   if (!device) {
     readResult.innerHTML = '<span>DATA REGISTER</span><strong>— —</strong><small>No device responds</small>';
     readResult.classList.add('read-error');
@@ -323,11 +367,11 @@ function sequenceStep() {
   let offset;
   if (sequenceMode.value === 'random') {
     nextIndex = Math.floor(Math.random() * devices.length);
-    offset = Math.floor(Math.random() * 0x1000);
+    offset = Math.floor(Math.random() * deviceSize);
   } else {
     nextIndex = sequenceIndex;
     offset = sequenceOffset;
-    sequenceOffset = (sequenceOffset + 1) % 0x1000;
+    sequenceOffset = (sequenceOffset + 1) % deviceSize;
     if (sequenceOffset === 0) sequenceIndex = (sequenceIndex + 1) % devices.length;
     sequenceDevice.value = String(nextIndex);
   }
@@ -359,19 +403,28 @@ sequenceToggle.addEventListener('click', () => {
   if (sequenceMode.value === 'sequential') {
     sequenceIndex = Number(sequenceDevice.value);
     const start = devices[sequenceIndex].start;
-    sequenceOffset = address >= start && address <= start + 0xfff ? address - start : 0;
+    sequenceOffset = address >= start && address < start + deviceSize ? address - start : 0;
   }
   sequenceStep();
   sequenceTimer = setInterval(sequenceStep, 1200);
 });
 
+deviceSizeInput.addEventListener('change', () => {
+  stopSequence();
+  deviceSize = Number(deviceSizeInput.value);
+  configureDevices();
+  clearRead();
+  render();
+});
+
 document.getElementById('reset-button').addEventListener('click', () => {
   stopSequence();
   address = 0x1000;
-  inspectedDevice = 1;
+  inspectedDevice = Math.floor(address / deviceSize);
   sequenceDevice.value = String(inspectedDevice);
   clearRead();
   render();
 });
 
+configureDevices();
 render();

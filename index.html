@@ -47,6 +47,7 @@
       <div class="lab-card">
         <div class="lab-topbar">
           <div><span class="step-number">01</span><strong>THE SYSTEM</strong><span class="topbar-description">A 16-bit address space</span></div>
+          <div class="memory-config"><label for="device-size">Memory device size</label><select id="device-size"><option value="1024">1 KB</option><option value="2048">2 KB</option><option value="4096" selected>4 KB</option><option value="8192">8 KB</option></select></div>
           <button type="button" class="reset-button" id="reset-button"><span aria-hidden="true">↻</span> Reset lab</button>
         </div>
         <div class="diagram">
@@ -85,20 +86,11 @@
             <div class="bus bus-address"><span>ADDRESS BUS <b>16 BIT</b></span><div class="bus-line"><i></i></div></div>
             <div class="decoder-card">
               <div class="decoder-heading"><div><span class="mini-overline">THE CHIP SELECT</span><h3>Address decoder</h3></div><span class="gate-tag">NAND</span></div>
-              <p>A decoder turns a binary input into one active output. Here, a mapped address selects one device with a low (0) output; unmapped addresses leave all connected outputs high (1).</p>
+              <p>A decoder turns a binary input into one active output. Here, each address selects one device with a low (0) output.</p>
               <p>This NAND illustrates one decoder output. A circle inverts that input; green indicates a high signal into the NAND.</p>
               <div class="gate-display">
                 <div class="gate-inputs" id="gate-inputs"></div>
-                <svg class="gate-svg" viewBox="0 0 145 130" role="img" aria-label="Four-input NAND gate">
-                  <path class="gate-wire gate-input-wire" data-gate-bit="15" d="M0 16H35"></path>
-                  <path class="gate-wire gate-input-wire" data-gate-bit="14" d="M0 49H35"></path>
-                  <path class="gate-wire gate-input-wire" data-gate-bit="13" d="M0 81H35"></path>
-                  <path class="gate-wire gate-input-wire" data-gate-bit="12" d="M0 114H35"></path>
-                  <path class="gate-shape" d="M35 13 H70 C104 13 119 36 119 65 S104 117 70 117 H35 Z"></path>
-                  <circle class="gate-shape" cx="125" cy="65" r="6"></circle>
-                  <path class="gate-wire output-wire" d="M131 65H145"></path>
-                  <text x="69" y="69" text-anchor="middle">NAND</text>
-                </svg>
+                <svg class="gate-svg" id="gate-svg" role="img"></svg>
                 <div class="gate-output"><span>CS</span><strong id="gate-output">0</strong><small>ACTIVE LOW</small></div>
               </div>
               <div class="gate-status" id="gate-status"></div>
@@ -115,18 +107,18 @@
         <div class="diagram-footer"><span><i class="legend-dot active"></i> Active signal</span><span><i class="legend-dot"></i> Inactive signal</span><span class="footer-hint">TIP <b>Click a device to jump to its address range</b></span></div>
         <section class="wiring-panel" aria-labelledby="wiring-title">
           <div class="signals-heading">
-            <div><div class="overline"><span class="red-square"></span> INSIDE THE BUS</div><h2 id="wiring-title">Follow the wires</h2><p>The upper four address bits enter the decoder, which selects a mapped device. The lower 12 address bits go to every device.</p></div>
+            <div><div class="overline"><span class="red-square"></span> INSIDE THE BUS</div><h2 id="wiring-title">Follow the wires</h2><p id="wiring-description"></p></div>
             <span class="signals-hint">SCROLL SIDEWAYS ON SMALL SCREENS →</span>
           </div>
           <div class="wiring-legend"><span><i class="wire-key high"></i> 1 · HIGH</span><span><i class="wire-key low"></i> 0 · LOW</span><span><i class="wire-key selected"></i> 0 · SELECTED CS</span><span><i class="wire-key floating"></i> Z · NOT DRIVING</span></div>
           <div class="wiring-scroll" tabindex="0" role="region" aria-label="CPU and device bus wiring diagram">
             <svg id="wiring-diagram" viewBox="0 0 1280 885" role="img" aria-labelledby="wiring-svg-title wiring-svg-desc">
               <title id="wiring-svg-title">CPU, address bus, devices and data bus</title>
-              <desc id="wiring-svg-desc">Four address lines go to a decoder, which sends an active-low chip select to each device. Twelve address lines fan out to the devices, and eight data lines return to the CPU. The signal table below provides the same values.</desc>
+              <desc id="wiring-svg-desc">The upper address lines go to a decoder, which sends an active-low chip select to each device. The lower address lines fan out to the devices, and eight data lines return to the CPU. The signal table below provides the same values.</desc>
               <g id="wiring-content"></g>
             </svg>
           </div>
-          <p class="signals-caption">Red, thicker wires carry 1; a green chip-select wire carries 0 and enables its device. Unmapped addresses leave all shown chip-selects high. Dashed data outputs are high impedance (Z). Dots mark connections; crossings without dots are not connected. Data shows the last read until the address changes.</p>
+          <p class="signals-caption">Red, thicker wires carry 1; a green chip-select wire carries 0 and enables its device. Dashed data outputs are high impedance (Z). Dots mark connections; crossings without dots are not connected. Data shows the last read until the address changes.</p>
         </section>
         <section class="signals-panel" aria-labelledby="signals-title">
           <div class="signals-heading">
@@ -143,8 +135,8 @@
       <div class="bottom-grid">
         <section class="bits-card">
           <div class="card-heading"><div><div class="overline"><span class="red-square"></span> BREAK IT DOWN</div><h2>Anatomy of an address</h2></div><span class="address-badge" id="address-badge">0x1000</span></div>
-          <p>A 4 KB device needs 12 bits for its internal locations. The remaining 4 bits identify which device is selected.</p>
-          <div class="bits-header"><span>DEVICE SELECT <b>A15–A12</b></span><span>LOCATION WITHIN DEVICE <b>A11–A0</b></span></div>
+          <p id="bits-description"></p>
+          <div class="bits-header" id="bits-header"><span>DEVICE SELECT <b id="select-bit-label"></b></span><span>LOCATION WITHIN DEVICE <b id="local-bit-label"></b></span></div>
           <div class="bit-row" id="bit-row" aria-label="Address bits"></div>
           <div class="bit-foot"><span>Most significant bit</span><span>Click a bit to toggle it</span><span>Least significant bit</span></div>
         </section>
