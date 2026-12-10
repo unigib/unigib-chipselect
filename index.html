@@ -71,10 +71,10 @@
                   <option value="random">Random addresses</option>
                 </select>
                 <div id="sequence-device-row" class="sequence-device-row">
-                  <label for="sequence-device">DEVICE</label>
+                  <label for="sequence-device">STARTING DEVICE</label>
                   <select id="sequence-device"></select>
                 </div>
-                <p id="sequence-help">Reads consecutive addresses within the chosen device, wrapping at its end.</p>
+                <p id="sequence-help">Reads consecutive addresses across devices, wrapping to the first device after the last.</p>
                 <button id="sequence-toggle" type="button" class="sequence-toggle">Start sequence <span aria-hidden="true">▶</span></button>
                 <div id="sequence-status" class="sequence-status" role="status">Stopped</div>
               </div>
@@ -85,6 +85,7 @@
             <div class="bus bus-address"><span>ADDRESS BUS <b>16 BIT</b></span><div class="bus-line"><i></i></div></div>
             <div class="decoder-card">
               <div class="decoder-heading"><div><span class="mini-overline">THE CHIP SELECT</span><h3>Address decoder</h3></div><span class="gate-tag">NAND</span></div>
+              <p>A decoder turns a binary input into one active output. Here, a mapped address selects one device with a low (0) output; unmapped addresses leave all connected outputs high (1).</p>
               <p>This NAND illustrates one decoder output. A circle inverts that input; green indicates a high signal into the NAND.</p>
               <div class="gate-display">
                 <div class="gate-inputs" id="gate-inputs"></div>

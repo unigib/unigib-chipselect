@@ -328,6 +328,8 @@ function sequenceStep() {
     nextIndex = sequenceIndex;
     offset = sequenceOffset;
     sequenceOffset = (sequenceOffset + 1) % 0x1000;
+    if (sequenceOffset === 0) sequenceIndex = (sequenceIndex + 1) % devices.length;
+    sequenceDevice.value = String(nextIndex);
   }
   address = devices[nextIndex].start + offset;
   inspectedDevice = nextIndex;
@@ -341,7 +343,7 @@ sequenceMode.addEventListener('change', () => {
   sequenceDeviceRow.hidden = sequenceMode.value !== 'sequential';
   sequenceHelp.textContent = sequenceMode.value === 'random'
     ? 'Randomly chooses a device and an address within it.'
-    : 'Reads consecutive addresses within the chosen device, wrapping at its end.';
+    : 'Reads consecutive addresses across devices, wrapping to the first device after the last.';
 });
 
 sequenceDevice.addEventListener('change', stopSequence);
